@@ -33,9 +33,8 @@ def _step(state: AgentState, node: str, summary: str, outcome: str | None = None
 
 
 def _failure_summary(exc: Exception) -> str:
-    """Short, single-line error description for the trace (never sent to the API client)."""
-    message = " ".join(str(exc).split())[:150]
-    return f"failed: {type(exc).__name__}: {message}" if message else f"failed: {type(exc).__name__}"
+    """Error description for the trace: the exception type only, never its message."""
+    return f"failed: {type(exc).__name__}"
 
 
 def receive_question(state: AgentState) -> dict:
@@ -48,7 +47,7 @@ def receive_question(state: AgentState) -> dict:
         }
     return {
         "question": question,
-        "trace_steps": [_step(state, "receive_question", f"received: {question[:60]}")],
+        "trace_steps": [_step(state, "receive_question", f"received: {len(question)} chars")],
     }
 
 
@@ -143,7 +142,7 @@ def lookup_inventory(state: AgentState) -> dict:
     result = agent_tools.lookup_inventory(
         agent_tools.InventoryLookupInput(query=decision.inventory_query)
     )
-    target = f"inventory '{decision.inventory_query}'" if decision.inventory_query else "inventory"
+    target = "inventory (filtered by name or SKU)" if decision.inventory_query else "inventory"
     return {
         "tool_results": [{"tool": "inventory", **result.model_dump()}],
         "trace_steps": [
@@ -242,9 +241,8 @@ def input_guard(state: AgentState) -> dict:
         decision.guardrail or "input_guard",
         decision.failure_type or "content",
         "block" if decision.action == "block" else "redirect",
-        state["question"],
+        len(state["question"]),
         redirect=True,  # both the refusal and the casual answer steer back to HealthCore
-        sensitive=decision.sensitive,
     )
     update["trace_steps"] = [
         _step(state, "input_guard", f"{decision.action}: {decision.guardrail} ({decision.failure_type})")
@@ -273,8 +271,7 @@ def output_guard(state: AgentState) -> dict:
             finding.guardrail,
             finding.failure_type,
             finding.action,
-            state.get("answer") if isinstance(state.get("answer"), str) else None,
-            sensitive=True,  # never copy a flagged answer into the logs
+            len(state["answer"]) if isinstance(state.get("answer"), str) else None,
         )
     if not verdict.changed:
         return {"trace_steps": [_step(state, "output_guard", "ok")]}

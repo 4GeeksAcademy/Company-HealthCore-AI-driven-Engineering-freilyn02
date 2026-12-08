@@ -184,7 +184,7 @@ class ChatService:
         decision = check_input(text)
         if decision.action == "block":
             observability.record_event(
-                decision.guardrail or "input_guard", decision.failure_type or "content", "block", text, sensitive=True
+                decision.guardrail or "input_guard", decision.failure_type or "content", "block", len(text)
             )
             raise ChatError("input_blocked", decision.message or "That message was blocked.")
         return text

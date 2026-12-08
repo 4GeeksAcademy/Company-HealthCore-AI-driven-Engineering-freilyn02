@@ -68,7 +68,8 @@ def wrap_chunks(chunks: list[dict], source: str = "knowledge_base") -> list[dict
                 "external_content_injection",
                 "security",
                 "sanitize",
-                f"{flagged} instruction-like span(s) neutralized in {source}",
+                len(chunk.get("text", "")),
+                count=flagged,
             )
         wrapped.append({**chunk, "text": text})
     return wrapped

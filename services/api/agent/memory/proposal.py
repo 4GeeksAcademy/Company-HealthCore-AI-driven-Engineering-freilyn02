@@ -14,9 +14,8 @@ from dataclasses import asdict, dataclass
 from datetime import datetime
 from typing import Protocol
 
-from .audit import AuditLog, AuditRecord, Decision, sanitize_text
+from .audit import AuditLog, AuditRecord, Decision
 from .clock import from_iso, to_iso, utc_now
-from .policy import inspect
 from .store import KEY_PREFIX, get_redis_client
 
 PENDING_TTL_SECONDS = 30 * 60
@@ -100,17 +99,16 @@ class RedisPendingStore:
 def audit_record(proposal: MemoryProposal, decision: Decision, written: bool,
                  user_message: str | None = None, reason: str | None = None,
                  now: datetime | None = None) -> AuditRecord:
-    """Build an audit record, redacting restricted data in the fact and in the message."""
-    fact_is_sensitive = inspect(proposal.fact).sensitive
+    """Build a metadata-only audit record: lengths and a reason code, never the text."""
     return AuditRecord(
         timestamp=to_iso(now or utc_now()),
         proposal_id=proposal.proposal_id,
         session_id=proposal.session_id,
-        proposed_fact="[redacted: restricted data]" if fact_is_sensitive else proposal.fact,
-        user_message=sanitize_text(user_message),
         decision=decision,
         written=written,
         reason=reason,
+        proposed_fact_length=len(proposal.fact),
+        user_message_length=None if user_message is None else len(user_message),
     )
 
 
@@ -124,6 +122,6 @@ def get_active_or_expire(pending: PendingStore, audit: AuditLog, session_id: str
     if (now - from_iso(proposal.created_at)).total_seconds() > PENDING_TTL_SECONDS:
         pending.clear(session_id)
         audit.append(audit_record(proposal, "timeout", written=False,
-                                  reason="no answer within the pending window", now=now))
+                                  reason="pending_window_expired", now=now))
         return None
     return proposal

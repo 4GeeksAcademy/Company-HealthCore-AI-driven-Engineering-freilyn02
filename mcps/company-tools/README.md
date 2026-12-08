@@ -62,8 +62,9 @@ One JSON line per tool invocation on logger `company_tools.invocations`:
  "input_summary": {"action": "get_status", "ticket_id": 482}, "result": "success", "duration_ms": 41}
 ```
 
-`input_summary` is an allow-list (action, ticket_id, status, product_id, query): titles and
-descriptions can hold sensitive text and are never logged.
+`input_summary` is metadata only: `action`, `status`, `ticket_id`, `product_id` (only when they have
+the expected shape) and `query_length`. Titles, descriptions and search text can hold sensitive
+text and are never logged.
 
 ## Run
 

@@ -18,19 +18,23 @@ def sources_used(trace_steps: list[dict]) -> list[str]:
 
 
 def save_trace(run_id: str, state: dict) -> Path:
-    """Persist one run as a JSON file so it can be queried after the run."""
+    """Persist one run as a JSON file so it can be queried after the run.
+
+    The trace is METADATA ONLY: ids, route, nodes, tools, guardrail names, outcomes and text
+    lengths. The question and the answer are never written (they may contain PHI).
+    """
     TRACE_DIR.mkdir(parents=True, exist_ok=True)
     path = TRACE_DIR / f"{run_id}.json"
     steps = state.get("trace_steps", [])
     payload = {
         "run_id": run_id,
-        "question": state.get("question"),
+        "question_length": len(state.get("question") or ""),
         "guard_decision": state.get("guard_decision"),  # input guard verdict (SEC-114)
         "route": state.get("route"),
         "route_rationale": (state.get("route_decision") or {}).get("rationale"),
         "sources_used": sources_used(steps),  # which source(s) ran, in order
         "rag_executed": any(s["node"] == "retrieve" for s in steps),
-        "answer": state.get("answer"),
+        "answer_length": len(state.get("answer") or ""),
         "error": state.get("error"),
         "trace_steps": steps,  # per-tool HTTP outcome lives in each step's "outcome"
     }
