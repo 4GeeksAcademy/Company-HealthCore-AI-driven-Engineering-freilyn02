@@ -1,6 +1,9 @@
 """Minimal guardrail observability: one structured log line per block/redirect/sanitize,
 plus in-memory counters per failure type exposed through a summary.
 
+Events carry METADATA ONLY (guardrail, failure type, action, text length, counts). The text
+that triggered a guardrail is never logged or kept, not even a preview: it may be PHI.
+
 failure_type is one of:
   - "structural": the output had the wrong shape (empty, too long, internal markers)
   - "content":    scope or sensitive-content problems (personal use, PHI, leaks, redirects)
@@ -21,7 +24,6 @@ from datetime import datetime, timezone
 logger = logging.getLogger("agent.guardrails")
 
 FAILURE_TYPES = ("structural", "content", "security")
-PREVIEW_CHARS = 80
 
 _lock = threading.Lock()
 _by_type: Counter = Counter()
@@ -30,22 +32,14 @@ _redirects = 0
 _recent: deque = deque(maxlen=200)
 
 
-def _preview(message: str | None, sensitive: bool) -> str:
-    if sensitive:
-        # Never copy possible patient data into logs.
-        return "[redacted]"
-    text = " ".join((message or "").split())
-    return text[:PREVIEW_CHARS] + ("..." if len(text) > PREVIEW_CHARS else "")
-
-
 def record_event(
     guardrail: str,
     failure_type: str,
     action: str,
-    message: str | None = None,
+    text_length: int | None = None,
     *,
+    count: int | None = None,
     redirect: bool = False,
-    sensitive: bool = False,
 ) -> dict:
     """Log one guardrail activation and update the session counters."""
     global _redirects
@@ -56,8 +50,10 @@ def record_event(
         "guardrail": guardrail,
         "failure_type": failure_type,
         "action": action,
-        "message_preview": _preview(message, sensitive),
+        "text_length": text_length,
     }
+    if count is not None:
+        event["count"] = count
     logger.warning(json.dumps(event, ensure_ascii=False))
     with _lock:
         _by_type[failure_type] += 1

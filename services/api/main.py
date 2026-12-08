@@ -17,7 +17,9 @@ from tinydb import Query
 
 import repository
 import users_repository
-from app.core.deps import get_current_user
+from app.core.confirmation import require_delete_confirmation
+from app.core.deps import get_current_user, get_optional_user
+from incident_audit import record_status_change
 from app.core.security import create_access_token, verify_password
 from celery_app import celery_app
 from database import engine, incidents_table
@@ -81,7 +83,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:3000"],
     allow_methods=["*"],
-    allow_headers=["*"],
+    allow_headers=["*"],  # includes X-Confirm-Action (see tests/test_delete_confirmation.py)
 )
 
 app.include_router(inventory_router)
@@ -135,9 +137,10 @@ async def http_exception_handler(request: Request, exc: HTTPException):
     # If detail is already a {field, message} dict (our 400 business-rule
     # errors), return it unwrapped. Otherwise (e.g. 404 with a string
     # detail), keep FastAPI's normal {"detail": ...} shape.
+    # exc.headers carries Retry-After (429) and WWW-Authenticate (401): it must reach the client.
     if isinstance(exc.detail, dict) and "field" in exc.detail and "message" in exc.detail:
-        return JSONResponse(status_code=exc.status_code, content=exc.detail)
-    return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
+        return JSONResponse(status_code=exc.status_code, content=exc.detail, headers=exc.headers)
+    return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail}, headers=exc.headers)
 
 
 @app.exception_handler(Exception)
@@ -211,7 +214,7 @@ def update_user_route(
     return updated
 
 
-@app.delete("/users/{user_id}", status_code=204)
+@app.delete("/users/{user_id}", status_code=204, dependencies=[Depends(require_delete_confirmation)])
 def delete_user_route(user_id: int, current_user: dict = Depends(get_current_user)):
     is_self = current_user["id"] == user_id
     is_admin = current_user["role"] == "admin"
@@ -283,7 +286,7 @@ def patch_status(
     return updated
 
 
-@app.delete("/suppliers/{supplier_id}", status_code=204)
+@app.delete("/suppliers/{supplier_id}", status_code=204, dependencies=[Depends(require_delete_confirmation)])
 def delete_supplier(supplier_id: int, current_user: dict = Depends(get_current_user)):
     deleted = repository.delete_supplier(supplier_id)
     if not deleted:
@@ -365,7 +368,11 @@ def get_incident(incident_id: int):
 
 
 @app.patch("/api/incidents/{incident_id}/status", response_model=Incident)
-def update_incident_status(incident_id: int, payload: IncidentStatusUpdate):
+def update_incident_status(
+    incident_id: int,
+    payload: IncidentStatusUpdate,
+    current_user: dict | None = Depends(get_optional_user),
+):
     doc = incidents_table.get(doc_id=incident_id)
     if doc is None:
         raise HTTPException(status_code=404, detail="Incident not found")
@@ -390,6 +397,8 @@ def update_incident_status(incident_id: int, payload: IncidentStatusUpdate):
         )
         raise HTTPException(status_code=400, detail=body.model_dump())
 
+    # The audit record is written before the change: a change never happens without one.
+    record_status_change(incident_id, current_status, payload.status.value, current_user)
     now = datetime.now(timezone.utc)
     incidents_table.update(
         {"status": payload.status.value, "updated_at": now.isoformat()},

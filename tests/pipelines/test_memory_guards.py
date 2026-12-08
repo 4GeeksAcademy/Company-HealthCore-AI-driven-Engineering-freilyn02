@@ -77,7 +77,7 @@ def test_propose_discards_a_fact_that_adds_unstated_details_and_audits_it():
     assert propose("s1", proposed, MESSAGE, pending=pending, audit=audit, grounded_in=MESSAGE) is None
     assert pending.get("s1") is None
     record = audit.list()[0]
-    assert record.decision == "policy_rejected" and "did not state" in record.reason and "private" in record.reason
+    assert record.decision == "policy_rejected" and record.reason.startswith("ungrounded_details:") and "private" not in str(record.__dict__)
 
 
 def test_propose_accepts_a_grounded_fact():

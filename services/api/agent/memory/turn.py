@@ -9,6 +9,8 @@ from pydantic import BaseModel, Field, ValidationError
 
 from data.pipelines.rag import NO_INFO_MESSAGE, SYSTEM_PROMPT, _format_context
 
+from ..harness.external_content import sanitize_untrusted
+from ..harness.observability import record_event
 from . import llm
 from .grounding import scrub_reply
 from .store import MemoryEntry
@@ -53,7 +55,14 @@ MEMORY RULES (memory_proposal is null by default; most turns must be null):
 def _format_memories(memories: list[MemoryEntry]) -> str:
     if not memories:
         return "(none)"
-    lines = [f"<approved_memory>{m.fact.replace('<', '(').replace('>', ')')}</approved_memory>" for m in memories]
+    lines = []
+    for memory in memories:
+        # A memory is data a user approved earlier, not a trusted instruction: neutralize it like any
+        # other external text, so a poisoned entry cannot steer the model.
+        fact, flagged = sanitize_untrusted(memory.fact)
+        if flagged:
+            record_event("memory_injection", "security", "sanitize", len(memory.fact), count=flagged)
+        lines.append(f"<approved_memory>{fact.replace('<', '(').replace('>', ')')}</approved_memory>")
     return "\n".join(lines)
 
 

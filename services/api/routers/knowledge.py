@@ -20,7 +20,10 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, field_validator
 from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedResponse
 
+from agent.harness import observability
+from agent.harness.input_guards import check_input
 from app.core.deps import get_current_user
+from app.core.rate_limit import rate_limit
 
 # data/ lives at the repository root, outside services/api, so it is not importable by
 # default. The root is appended (not inserted first) so it can never shadow this service's
@@ -60,9 +63,17 @@ class KnowledgeQueryResponse(BaseModel):
     answer: str
 
 
-@router.post("/query", response_model=KnowledgeQueryResponse)
+@router.post("/query", response_model=KnowledgeQueryResponse, dependencies=[Depends(rate_limit("knowledge"))])
 def query_knowledge_base(payload: KnowledgeQueryRequest) -> KnowledgeQueryResponse:
     """Return the generated answer for a question about HealthCore's policies."""
+    # Same input guard as the agent and the chat: an override attempt, patient data or a request
+    # for a patient identifier never reaches retrieval or the model. Only the length is logged.
+    decision = check_input(payload.question)
+    if decision.action == "block":
+        observability.record_event(
+            decision.guardrail or "input_guard", decision.failure_type or "content", "block", len(payload.question)
+        )
+        return KnowledgeQueryResponse(answer=decision.message or "That question was blocked.")
     try:
         answer = rag_query(payload.question)
     except (httpx.HTTPError, ResponseHandlingException, UnexpectedResponse):

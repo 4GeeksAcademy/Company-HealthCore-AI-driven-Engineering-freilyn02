@@ -222,3 +222,53 @@ def test_one_structured_log_per_invocation(mcp_server, token, caplog):
     assert entries[1]["result"] == "error:INVENTORY_WRITE_FORBIDDEN"
     assert "TOP-SECRET" not in json.dumps(entries)  # titles/descriptions never reach the logs
     
+
+def test_input_summary_has_no_free_text():
+    from audit_log import summarize_input
+
+    marker = "SYNTHETIC-PATIENT-7Q4Z"
+    summary = summarize_input({
+        "action": "get_status", "ticket_id": 482, "status": "open",
+        "query": f"gloves for {marker}", "title": marker, "description": marker,
+    })
+    assert summary == {"action": "get_status", "ticket_id": 482, "status": "open", "query_length": len(f"gloves for {marker}")}
+    # free text sent in an id or enum field (wrong type) is dropped, not logged
+    assert summarize_input({"ticket_id": marker, "status": marker, "action": marker, "product_id": marker}) == {}
+
+
+def test_inventory_query_text_never_reaches_the_invocation_log(mcp_server, token, caplog):
+    marker = "SYNTHETIC-PATIENT-7Q4Z"
+    with caplog.at_level(logging.INFO, logger="company_tools.invocations"):
+        call(mcp_server, token, "query_inventory", {"query": f"gloves for {marker}"})
+    entries = [json.loads(r.message) for r in caplog.records if r.name == "company_tools.invocations"]
+    assert entries and entries[0]["input_summary"] == {"query_length": len(f"gloves for {marker}")}
+    assert marker not in json.dumps(entries)
+
+
+# ------------------------------------ incident write switch ---------------------------
+def test_incident_writes_are_disabled_by_default(mcp_server_default, issuer, apis):
+    token = issuer.token(audience=mcp_server_default.resource_url)  # each server has its own audience
+    before = list(apis.requests)
+    for args in (
+        {"action": "create", "title": "t", "description": "d", "category": "other", "origin": "internal", "branch": "central"},
+        {"action": "update", "ticket_id": 482, "status": "in_progress"},
+    ):
+        is_error, err = call(mcp_server_default, token, "manage_incident_ticket", args)
+        assert is_error and err["error_code"] == "INCIDENT_WRITES_DISABLED"
+    assert apis.requests == before, "a disabled write must not reach the Incidents Manager"
+
+    # reading is unaffected
+    is_error, _ = call(mcp_server_default, token, "manage_incident_ticket", {"action": "get_status", "ticket_id": 482})
+    assert not is_error
+    is_error, _ = call(mcp_server_default, token, "list_incident_tickets", {})
+    assert not is_error
+
+
+def test_the_write_flag_comes_from_the_environment(monkeypatch):
+    from config import load_settings
+
+    monkeypatch.delenv("MCP_ENABLE_INCIDENT_WRITES", raising=False)
+    assert load_settings().incident_writes_enabled is False
+    for value, expected in (("true", True), ("TRUE", True), ("false", False), ("1", False), ("", False)):
+        monkeypatch.setenv("MCP_ENABLE_INCIDENT_WRITES", value)
+        assert load_settings().incident_writes_enabled is expected, value

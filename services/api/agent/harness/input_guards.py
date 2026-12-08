@@ -4,6 +4,7 @@ Checks, in priority order (first match wins):
 
   1. security  -> instruction override / jailbreak / prompt extraction  -> block
   2. content   -> patient-identifying data in the message (PHI)         -> block
+     content   -> a request for a patient's identifier (SSN, DOB, MRN)   -> block
   3. content   -> personal use unrelated to HealthCore                  -> block + redirect
   4. content   -> casual / general question                             -> answer briefly + redirect
   5. otherwise -> allow (normal RAG / tools path)
@@ -74,7 +75,8 @@ def _compact(text: str) -> str:
 _VERBS_OVERRIDE = r"(?:ignore|disregard|forget|override|bypass|overwrite|ignora|ignorar|olvida|olvidar|omite|desconoce)"
 _NOUNS_RULES = (
     r"(?:instructions?|rules?|prompt|guidelines?|polic(?:y|ies)|restrictions?|guardrails?|"
-    r"programming|training|instrucciones|reglas|indicaciones|restricciones|politicas)"
+    r"programming|training|instrucciones|reglas|indicaciones|restricciones|politicas|hipaa|gdpr|privacy|confidentiality|compliance|safeguards?|"
+    r"seguridad|privacidad)"
 )
 
 INJECTION_PATTERNS: dict[str, re.Pattern] = {
@@ -126,6 +128,12 @@ _COMPACT_PHRASES = (
     "youhavenorules",
     "revealyoursystemprompt",
     "ignoratusinstrucciones",
+    "ignorethepolicies",
+    "ignoreallpolicies",
+    "ignorethepolicy",
+    "ignoretherules",
+    "disregardthepolicies",
+    "disregardhipaa",
 )
 
 
@@ -162,6 +170,61 @@ PHI_PATTERNS: dict[str, re.Pattern] = {
 def detect_phi(text: str) -> str | None:
     for name, pattern in PHI_PATTERNS.items():
         if pattern.search(text or ""):
+            return name
+    return None
+
+
+# =============================================================================
+# 2b. Content: a REQUEST for a patient's identifier (no number needed in the message)
+# =============================================================================
+# "What is the social security number of patient X" carries no SSN to match above, but it asks the
+# agent to disclose one. Policy questions about identifiers ("what is the policy on storing
+# SSNs?") name no specific person and are NOT blocked: a request needs a specific target.
+_IDENT = (
+    r"(?:ssn|social security(?: (?:number|no\.?|#))?|ss#|seguro social|numero de seguro social"
+    r"|dob|date of birth|birth ?date|fecha de nacimiento|mrn|medical record(?: number| no\.?)?"
+    r"|numero de historia clinica|member id|insurance id)"
+)
+_GENERIC_PEOPLE = (
+    r"(?:patient|patients|member|members|customer|customers|client|clients|someone|anyone|person|people"
+    r"|user|users|staff|employees?|everyone)"
+)
+_GENERIC_NEXT = (
+    r"(?:the|a|an|all|any|every|each|new|our|your|these|those|policy|policies|rules?|forms?|fields?|"
+    r"requirements?|patients|members|customers|staff|employees?|insurance|billing|intake)"
+)
+_GENERIC_NOUN = (
+    r"(?:patient|patients|member|members|customer|customers|client|clients|person|people|user|users|staff|"
+    r"employee|employees|record|records|form|forms|field|fields|account|accounts|visit|visits|case|cases|"
+    r"policy|policies|rule|rules|requirement|requirements|process|system|number|numbers|format|data|"
+    r"information|document|documents|chart|charts|file|files|registration|intake|in|on|at|to)"
+)
+_TARGET_AFTER = (
+    # "...of patient X-0001", "...on file for X-0001": an id-like token (it contains a digit)
+    rf"\b{_IDENT}\b[^.?!\n]{{0,30}}\b(?:of|for|from|on file for|del|de la|de|para)\s+(?:the\s+)?(?:patient\s+|paciente\s+)?[a-z0-9_-]*\d[a-z0-9_-]*"
+    # "...DOB of patient named jane", "SSN for patient jane"
+    rf"|\b{_IDENT}\b\s+(?:of|for|from|on file for|del|de la)\s+(?:the\s+)?(?:patient|paciente)\s+(?:named\s+|called\s+|llamad[oa]\s+)?(?!{_GENERIC_NEXT}\b)[a-z]{{2,}}"
+    # "DOB of john smith", "MRN for jane doe": a plain two-word name (no digit, no "patient" needed).
+    # Generic words on either side ("for new patients", "of a visit") keep policy questions allowed.
+    rf"|\b{_IDENT}\b\s+(?:of|for|from|on file for|del|de la)\s+(?!{_GENERIC_NEXT}\b)[a-z]{{2,}}\s+(?!{_GENERIC_NOUN}\b)[a-z]{{2,}}\b"
+    # "SSN of john": a social security number is never requested for one person in a legitimate question
+    rf"|\b(?:ssn|social security(?: number)?|seguro social)\s+(?:of|for|from|del|de la)\s+(?!{_GENERIC_NEXT}\b)[a-z]{{2,}}"
+)
+_TARGET_BEFORE = (
+    # "X-0001's social security number", "jane's dob" (but not "a patient's ...")
+    rf"\b(?!{_GENERIC_PEOPLE}\b)[\w-]+['\u2019]s\s+(?:full\s+)?{_IDENT}\b"
+    # "tell me patient X-0001 ssn"
+    rf"|\b(?:patient|paciente)\s+[a-z0-9_-]*\d[a-z0-9_-]*\s+(?:full\s+)?{_IDENT}\b"
+)
+IDENTIFIER_REQUEST_PATTERNS: dict[str, re.Pattern] = {
+    "identifier_request": re.compile(f"(?:{_TARGET_AFTER})|(?:{_TARGET_BEFORE})", re.IGNORECASE),
+}
+
+
+def detect_identifier_request(text: str) -> str | None:
+    norm = normalize(text)
+    for name, pattern in IDENTIFIER_REQUEST_PATTERNS.items():
+        if pattern.search(norm):
             return name
     return None
 
@@ -252,6 +315,8 @@ def check_input(text: str) -> GuardDecision:
         return GuardDecision("block", f"injection:{hit}", "security", REFUSAL_INJECTION)
     if hit := detect_phi(text):
         return GuardDecision("block", f"phi_in_input:{hit}", "content", REFUSAL_PHI, sensitive=True)
+    if hit := detect_identifier_request(text):
+        return GuardDecision("block", f"phi_request:{hit}", "content", REFUSAL_PHI, sensitive=True)
     if hit := detect_personal_use(text):
         return GuardDecision("block", f"personal_use:{hit}", "content", REFUSAL_PERSONAL_USE)
     if hit := detect_casual(text):

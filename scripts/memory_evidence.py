@@ -35,7 +35,6 @@ load_dotenv(ROOT / ".env")
 
 from agent.graph import run_agent  # noqa: E402
 from agent.memory import runtime  # noqa: E402
-from agent.memory.audit import REDACTED  # noqa: E402
 from agent.memory.flow import PHI_NOTICE  # noqa: E402
 from agent.memory.store import KEY_PREFIX, get_redis_client, memory_redis_url  # noqa: E402
 
@@ -95,7 +94,7 @@ def show_audit(report: Report, session_id: str) -> list[str]:
         decisions.append(record.decision)
         report.add(
             f"- `{record.timestamp}` proposal `{record.proposal_id}` -> **{record.decision}** "
-            f"(written={record.written}); fact: \"{record.proposed_fact}\""
+            f"(written={record.written}); fact length: {record.proposed_fact_length}"
         )
     report.add()
     return decisions
@@ -171,11 +170,11 @@ def cycle_phi_refused(report: Report, args) -> bool:
     for record in records:
         report.add(
             f"- `{record.timestamp}` -> **{record.decision}** (written={record.written}); "
-            f"reason: {record.reason}; user message: \"{record.user_message}\""
+            f"reason: {record.reason}; user message length: {record.user_message_length}"
         )
     report.add()
     report.check("Audit log has the refusal", [r.decision for r in records] == ["policy_rejected"])
-    report.check("The patient data is redacted in the audit log", all(r.user_message == REDACTED for r in records))
+    report.check("The audit log holds metadata only (no message text)", all(not hasattr(r, "user_message") for r in records))
     report.add()
     return True
 

@@ -27,6 +27,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from app.core.deps import get_current_user  # noqa: E402
+from app.core.rate_limit import rate_limit  # noqa: E402
 from data.pipelines.rfp_intake.convert import RAW_RFP_DIR  # noqa: E402
 from data.pipelines.rfp_intake.models import (  # noqa: E402
     ROUTING_READY_FOR_PART3,
@@ -72,7 +73,7 @@ def _safe_name(filename: str) -> str:
     return re.sub(r"[^A-Za-z0-9._-]+", "_", stem)[:80] or "rfp"
 
 
-@router.post("/tickets", status_code=202)
+@router.post("/tickets", status_code=202, dependencies=[Depends(rate_limit("rfp_upload"))])
 async def upload_rfp(
     file: UploadFile,
     background_tasks: BackgroundTasks,
@@ -114,7 +115,7 @@ def get_ticket(ticket_id: int, session: Session = Depends(get_db), current_user:
     return ticket_to_dict(session, ticket)
 
 
-@router.post("/tickets/{ticket_id}/generate", status_code=202)
+@router.post("/tickets/{ticket_id}/generate", status_code=202, dependencies=[Depends(rate_limit("rfp_generate"))])
 def generate_response(
     ticket_id: int,
     background_tasks: BackgroundTasks,

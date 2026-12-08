@@ -565,3 +565,44 @@ def test_phi_in_a_user_message_is_never_stored_echoed_or_logged(client, provider
     assert used == []  # the agent was never called
     logged = caplog.text + json.dumps(observability.summary(), default=str)
     assert "123-45-6789" not in logged and "Jane" not in logged
+
+
+# ----------------------------------------------------------------------------- rate limit
+def test_messages_and_interrupts_share_a_per_user_limit(client, providers, monkeypatch):
+    monkeypatch.setenv("RATE_LIMIT_CHAT_PER_WINDOW", "3")
+    queue, _ = providers
+    queue.append(FakeProvider())
+    sid = new_session(client)
+    ws, _ = open_chat(client, sid)
+    send(ws, "user_message", text=QUESTION)  # 1st: runs a turn
+    collect_until(ws, "generation_completed")
+    send(ws, "interrupt_requested")  # 2nd: counts although nothing is running
+    assert recv(ws)["data"]["code"] == "no_active_turn"
+    send(ws, "interrupt_requested")  # 3rd
+    assert recv(ws)["data"]["code"] == "no_active_turn"
+
+    send(ws, "user_message", text="Another question about the appointment policy?")  # 4th: over the limit
+    frame = recv(ws)
+    assert frame["event"] == "error" and frame["data"]["code"] == "rate_limited"
+    assert 1 <= frame["data"]["retry_after"] <= 60
+    send(ws, "interrupt_requested", new_input="and what about cancellations?")  # interrupts are limited too
+    assert recv(ws)["data"]["code"] == "rate_limited"
+    ws.__exit__(None, None, None)
+
+
+def test_the_chat_limit_is_per_user(client, providers, monkeypatch):
+    monkeypatch.setenv("RATE_LIMIT_CHAT_PER_WINDOW", "1")
+    queue, _ = providers
+    queue.append(FakeProvider())
+    ws_a, _ = open_chat(client, new_session(client, 1), 1)
+    send(ws_a, "user_message", text=QUESTION)
+    collect_until(ws_a, "generation_completed")
+    send(ws_a, "interrupt_requested")
+    assert recv(ws_a)["data"]["code"] == "rate_limited"
+
+    queue.append(FakeProvider())
+    ws_b, _ = open_chat(client, new_session(client, 2), 2)
+    send(ws_b, "user_message", text=QUESTION)
+    assert collect_until(ws_b, "generation_completed")
+    ws_a.__exit__(None, None, None)
+    ws_b.__exit__(None, None, None)

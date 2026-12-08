@@ -24,6 +24,7 @@ suppliers_table = db.table("suppliers")
 users_table = db.table("users")
 profiles_table = db.table("profiles")
 incidents_table = db.table("incidents")
+incident_audit_table = db.table("incident_audit")  # append-only, metadata only
 
 # ---- Supabase / PostgreSQL via SQLModel (inventory) ----
 DATABASE_URL = os.getenv("DATABASE_URL")

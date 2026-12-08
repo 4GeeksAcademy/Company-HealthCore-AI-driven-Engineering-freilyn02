@@ -1,0 +1,62 @@
+{
+  "run_id": "run-b098f6dc",
+  "question_length": 109,
+  "guard_decision": {
+    "action": "allow",
+    "guardrail": null,
+    "failure_type": null,
+    "sensitive": false
+  },
+  "route": "both",
+  "route_rationale": "mentions ticket id 482; asks for policy/procedure knowledge",
+  "sources_used": [
+    "ticket_tool",
+    "rag"
+  ],
+  "rag_executed": true,
+  "answer_length": 186,
+  "error": null,
+  "trace_steps": [
+    {
+      "node": "receive_question",
+      "order": 1,
+      "output_summary": "received: 109 chars"
+    },
+    {
+      "node": "input_guard",
+      "order": 2,
+      "output_summary": "allowed"
+    },
+    {
+      "node": "route_intent",
+      "order": 3,
+      "output_summary": "route=both tools=['ticket'] (mentions ticket id 482; asks for policy/procedure knowledge)"
+    },
+    {
+      "node": "lookup_ticket",
+      "order": 4,
+      "output_summary": "ticket 482: success",
+      "outcome": "success"
+    },
+    {
+      "node": "retrieve",
+      "order": 5,
+      "output_summary": "1 chunks"
+    },
+    {
+      "node": "query",
+      "order": 6,
+      "output_summary": "answer of 48 chars"
+    },
+    {
+      "node": "synthesize_answer",
+      "order": 7,
+      "output_summary": "merged 2 source(s)"
+    },
+    {
+      "node": "output_guard",
+      "order": 8,
+      "output_summary": "ok"
+    }
+  ]
+}

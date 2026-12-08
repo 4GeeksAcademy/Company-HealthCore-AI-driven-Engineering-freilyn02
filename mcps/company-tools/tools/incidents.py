@@ -45,9 +45,10 @@ DESCRIPTION = (
     "transition is rejected with VALIDATION_ERROR.\n"
     "- action='get_status': send ticket_id (integer) to read the ticket's current status. "
     "Any other field is ignored (this action only reads).\n"
+    "create and update are disabled unless the operator enables them (INCIDENT_WRITES_DISABLED). "
     "Scopes: 'incidents:write' for create/update, 'incidents:read' for get_status. "
     "Errors carry a documented error_code (VALIDATION_ERROR, TICKET_NOT_FOUND, "
-    "AUTH_INSUFFICIENT_SCOPE, UPSTREAM_TIMEOUT, UPSTREAM_ERROR)."
+    "AUTH_INSUFFICIENT_SCOPE, INCIDENT_WRITES_DISABLED, UPSTREAM_TIMEOUT, UPSTREAM_ERROR)."
 )
 
 
@@ -132,6 +133,10 @@ async def manage_incident_ticket(
     origin: Origin | None = None,
     branch: Branch | None = None,
 ) -> IncidentTicket:
+    if action in ("create", "update") and not settings.incident_writes_enabled:
+        # Operator switch, checked before the scope and before any HTTP call. It is NOT a human
+        # confirmation step: when enabled, a caller holding the write scope can still write.
+        raise _fail(ErrorCode.INCIDENT_WRITES_DISABLED)
     if action == "create":
         require_scope(SCOPE_INCIDENTS_WRITE, TOOL_NAME)
         for name, value in (("title", title), ("description", description),

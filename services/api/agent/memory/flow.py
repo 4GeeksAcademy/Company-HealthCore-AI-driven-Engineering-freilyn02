@@ -90,7 +90,7 @@ def refuse_phi_request(session_id: str, message: str, *, audit: AuditLog,
                                   "", message, now=now)
     audit.append(audit_record(
         proposal, "policy_rejected", written=False, user_message=message,
-        reason=f"request to remember patient or personal information ({inspection.violation})", now=now))
+        reason=f"phi_remember_request:{inspection.violation}", now=now))
     return PHI_NOTICE
 
 
@@ -119,7 +119,7 @@ def _resolve_pending(session_id: str, message: str, *, pending: PendingStore, st
 
     if result.decision == "unclear":
         audit.append(audit_record(proposal, "unclear", written=False, user_message=message,
-                                  reason="ambiguous answer or topic change: discarded by default", now=now))
+                                  reason="ambiguous_answer_discarded", now=now))
         return ResolveResult(question=message, decision="unclear")
 
     remaining = _remaining(message, result.remaining_question)
@@ -138,7 +138,7 @@ def _resolve_pending(session_id: str, message: str, *, pending: PendingStore, st
     store.write(MemoryEntry.new(fact, proposal.keys, proposal.proposal_id, now=now))
     audit.append(audit_record(
         proposal, result.decision, written=True, user_message=message,
-        reason=None if result.decision == "approve" else f"edited to: {fact}", now=now,
+        reason=None if result.decision == "approve" else "edited_by_user", now=now,
     ))
     return ResolveResult(question=remaining, notice=SAVED_NOTICE.format(fact=fact), decision=result.decision)
 
@@ -165,11 +165,11 @@ def propose(session_id: str, proposed: ProposedMemory | None, source_message: st
         if invented:
             audit.append(audit_record(
                 proposal, "policy_rejected", written=False, user_message=source_message,
-                reason=f"fact adds details the user did not state: {', '.join(invented[:5])}", now=now))
+                reason=f"ungrounded_details:{len(invented)}", now=now))
             return None
     if not pending.set_if_empty(proposal):  # only ONE pending proposal at a time
         audit.append(audit_record(proposal, "policy_rejected", written=False, user_message=source_message,
-                                  reason="another proposal is still pending", now=now))
+                                  reason="another_proposal_pending", now=now))
         return None
     audit.append(audit_record(proposal, "proposed", written=False, user_message=source_message, now=now))
     return PROPOSAL_QUESTION.format(fact=fact)

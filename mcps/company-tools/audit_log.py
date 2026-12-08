@@ -3,14 +3,16 @@
 {"timestamp": "...", "client_id": "...", "tool": "...", "input_summary": {...},
  "result": "success" | "error:<ERROR_CODE>", "duration_ms": 145}
 
-`input_summary` is an allow-list on purpose: ticket titles/descriptions can contain
-sensitive text (HealthCore forbids patient-identifying data) and must never reach the logs.
+`input_summary` is metadata only, on purpose: ids, enum-like values and the LENGTH of the
+free-text `query`. Ticket titles/descriptions and search text can contain sensitive text
+(HealthCore forbids patient-identifying data) and must never reach the logs.
 """
 
 from __future__ import annotations
 
 import json
 import logging
+import re
 import time
 from datetime import datetime, timezone
 from typing import Any
@@ -23,12 +25,27 @@ from errors import ErrorCode, ToolFailure
 
 logger = logging.getLogger("company_tools.invocations")
 
-_SAFE_INPUT_FIELDS = ("action", "ticket_id", "status", "product_id", "query")
+_ID_FIELDS = ("ticket_id", "product_id")
+_ENUM_FIELDS = ("action", "status")
+_ENUM_VALUE = re.compile(r"^[a-z_]{1,32}$")
 
 
 def summarize_input(arguments: dict[str, Any] | None) -> dict[str, Any]:
+    """Only integer ids, enum-looking values and the length of `query`: a value of any other
+    shape (e.g. free text sent in the wrong field) is dropped, never logged."""
     arguments = arguments or {}
-    return {k: arguments[k] for k in _SAFE_INPUT_FIELDS if arguments.get(k) is not None}
+    summary: dict[str, Any] = {}
+    for key in _ENUM_FIELDS:
+        value = arguments.get(key)
+        if isinstance(value, str) and _ENUM_VALUE.match(value):
+            summary[key] = value
+    for key in _ID_FIELDS:
+        value = arguments.get(key)
+        if isinstance(value, int) and not isinstance(value, bool):
+            summary[key] = value
+    if isinstance(arguments.get("query"), str):
+        summary["query_length"] = len(arguments["query"])
+    return summary
 
 
 def _validation_message(exc: Exception) -> str | None:

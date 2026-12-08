@@ -1,0 +1,16 @@
+# Rate limit tests (HTTP 429 + Retry-After, per user, sliding window, WebSocket chat messages and interrupts)
+# command: uv run pytest ../../tests/security/test_rate_limit.py tests/test_rate_limit_headers.py ../../tests/pipelines/test_chat_ws.py -k limit -v
+security/test_rate_limit.py::test_the_request_over_the_limit_gets_429_with_retry_after[agent] PASSED [  7%]
+security/test_rate_limit.py::test_the_request_over_the_limit_gets_429_with_retry_after[knowledge] PASSED [ 15%]
+security/test_rate_limit.py::test_the_request_over_the_limit_gets_429_with_retry_after[rfp_upload] PASSED [ 23%]
+security/test_rate_limit.py::test_the_request_over_the_limit_gets_429_with_retry_after[rfp_generate] PASSED [ 30%]
+security/test_rate_limit.py::test_the_limit_is_per_user PASSED                                      [ 38%]
+security/test_rate_limit.py::test_the_window_slides PASSED                                          [ 46%]
+security/test_rate_limit.py::test_zero_disables_a_limit PASSED                                      [ 53%]
+security/test_rate_limit.py::test_the_default_limits_leave_normal_use_untouched PASSED              [ 61%]
+security/test_rate_limit.py::test_an_unauthenticated_request_is_rejected_before_it_counts PASSED    [ 69%]
+tests/test_rate_limit_headers.py::test_main_app_returns_429_with_retry_after PASSED [ 76%]
+tests/test_rate_limit_headers.py::test_main_app_keeps_www_authenticate_on_401 PASSED [ 84%]
+pipelines/test_chat_ws.py::test_messages_and_interrupts_share_a_per_user_limit PASSED             [ 92%]
+pipelines/test_chat_ws.py::test_the_chat_limit_is_per_user PASSED                                 [100%]
+================ 13 passed, 26 deselected, 3 warnings in 5.33s =================

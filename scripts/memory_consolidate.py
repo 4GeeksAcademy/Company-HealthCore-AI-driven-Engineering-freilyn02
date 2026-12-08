@@ -64,9 +64,8 @@ def main() -> int:
         for entry_id, reason in report.policy_removed:  # the fact text is NOT logged: it was forbidden data
             audit.append(AuditRecord(
                 timestamp=to_iso(utc_now()), proposal_id=entry_id, session_id="consolidation",
-                proposed_fact="[removed by the memory policy: text not logged]", user_message=None,
                 decision="policy_rejected", written=False,
-                reason=f"consolidation deleted a stored entry that no longer passes the policy ({reason})",
+                reason=f"consolidation_policy_removed:{reason}",
             ))
 
     if args.summary:

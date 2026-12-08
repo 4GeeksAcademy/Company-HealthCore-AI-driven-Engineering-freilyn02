@@ -16,7 +16,7 @@ from agent import nodes, tracing
 from agent.graph import run_agent
 from agent.harness import observability
 from agent.memory import llm, runtime
-from agent.memory.audit import REDACTED, InMemoryAuditLog
+from agent.memory.audit import InMemoryAuditLog
 from agent.memory.consolidate import consolidate
 from agent.memory.flow import (
     PHI_NOTICE,
@@ -150,7 +150,7 @@ def test_wants_to_remember(message, expected):
     assert wants_to_remember(message) is expected
 
 
-def test_a_request_to_remember_a_patient_is_refused_audited_and_redacted():
+def test_a_request_to_remember_a_patient_is_refused_and_audited_as_metadata():
     audit = InMemoryAuditLog()
     notice = refuse_phi_request(SESSION, PHI_REQUEST, audit=audit)
     assert notice == PHI_NOTICE
@@ -158,7 +158,7 @@ def test_a_request_to_remember_a_patient_is_refused_audited_and_redacted():
     [record] = audit.list()
     assert record.decision == "policy_rejected" and record.written is False
     assert "forbidden:patient_name" in record.reason
-    assert record.user_message == REDACTED
+    assert record.user_message_length == len(PHI_REQUEST)
     assert "Johnson" not in json.dumps(record.__dict__)  # the patient name never reaches the log
 
 
@@ -198,7 +198,7 @@ def test_a_model_proposal_that_contains_a_patient_is_never_pending():
     assert propose(SESSION, proposed, PHI_REQUEST, pending=pending, audit=audit) is None
     assert pending.get(SESSION) is None
     [record] = audit.list()
-    assert record.decision == "policy_rejected" and record.proposed_fact == REDACTED
+    assert record.decision == "policy_rejected" and "Johnson" not in json.dumps(record.__dict__)
 
 
 def test_the_prompt_tells_the_model_about_patients_and_the_three_kinds():

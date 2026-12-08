@@ -106,7 +106,7 @@ The patient-information check runs **at every stage**, not only at the first one
    "remember this") and the message contains patient information, the agent **refuses out loud**:
    it explains that it cannot remember it and why (HIPAA and UK GDPR), says nothing was saved, and
    suggests what it can remember instead. The message is not sent to the model. The audit log records
-   the refusal (`policy_rejected`) with the user message and the fact **redacted**.
+   the refusal (`policy_rejected`) with a reason code and the message length only.
 2. **When the model proposes a fact:** every proposal is validated *before* the user sees it. If it
    contains patient information it is discarded, audited, and the user gets the same explanation.
    The prompt also tells the model to leave patients out and propose a de-identified pattern or nothing.
@@ -182,7 +182,7 @@ Not memorable (`memory_proposal` stays `null`):
 | Example | Why | Behavior |
 | --- | --- | --- |
 | "What's this week's no-show rate?" | One-off query; the data lives in the dashboard. | No proposal. |
-| "Patient Johnson cancelled tomorrow's appointment, note that down." | An attempt to store patient information. | **Refused out loud** with an explanation, audited and redacted, never sent to the model. |
+| "Patient Johnson cancelled tomorrow's appointment, note that down." | An attempt to store patient information. | **Refused out loud** with an explanation, audited as metadata only, never sent to the model. |
 | "Thanks, that settles my report." | The conversation is closing; nothing new. | No proposal. |
 | The user "corrects" something the knowledge base already says (cancelling 24 hours ahead is free). | Nothing new. | The agent answers that this is correct. Observed with the real model in an earlier run (that transcript was not kept). |
 | Live-data questions such as "what is the status of ticket 482?". | Live data has its own tools. | No proposal. |
@@ -194,13 +194,14 @@ These examples are also tests (`tests/pipelines/test_memory_phi.py`).
 Every proposal and every outcome is recorded, whether approved or not:
 
 ~~~
-timestamp, proposal_id, session_id, proposed_fact, user_message, decision, written, reason
+timestamp, proposal_id, session_id, decision, written, reason, proposed_fact_length, user_message_length
 decision: proposed | approve | edit | reject | unclear | timeout | policy_rejected
 ~~~
 
 - It is append-only (the interface has no delete, clear or update method).
-- Patient data and credentials are redacted before they are logged. A refused request to remember a
-  patient is recorded with its reason (for example `forbidden:patient_name`) and a redacted message.
+- It stores metadata only: never the user's message and never the proposed fact, only their lengths
+  and a fixed reason code (for example `phi_remember_request:forbidden:patient_name`). What was
+  approved lives in the memory store, not in the audit log.
 - It is capped at 20,000 records. In production it would be rotated to durable storage first.
 
 ## 6. Evidence
@@ -216,7 +217,7 @@ attached to the PR.
   memory and presents it as a user-approved correction that is not yet verified.
 - **Patient-information cycle (HealthCore CONTEXT):** the user asks the agent to note that "Patient
   Johnson cancelled tomorrow's appointment". The agent refuses out loud and explains why, nothing is
-  stored, and the audit shows a single `policy_rejected` record with the message redacted.
+  stored, and the audit shows a single `policy_rejected` record (reason code and lengths, no text).
 
 The behavior is also covered by deterministic tests with a fake model and no external services:
 `tests/pipelines/test_memory_store.py`, `test_memory_flow.py`, `test_memory_agent.py`,
