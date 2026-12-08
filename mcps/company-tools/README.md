@@ -35,6 +35,9 @@ an external OIDC provider (`OIDC_ISSUER`): signature (JWKS), expiry, issuer and 
   unauthenticated client cannot list or call tools.
 - Resource-server mode needs the MCP Auth **beta** (`mcpauth==0.2.0b1`); the stable 0.1.x only
   supports authorization-server mode.
+- Incident writes are OFF by default: `manage_incident_ticket` `create` and `update` answer `INCIDENT_WRITES_DISABLED`
+  (no HTTP call is made) unless the operator sets `MCP_ENABLE_INCIDENT_WRITES=true`. This is an operator switch, not a
+  human confirmation: once enabled, any caller with the `incidents:write` scope can write.
 - Least privilege: each tool checks its scope (`MCP_ENFORCE_SCOPES=false` disables this for
   providers that cannot add custom scopes -- not recommended).
 
@@ -44,6 +47,7 @@ an external OIDC provider (`OIDC_ISSUER`): signature (JWKS), expiry, issuer and 
 |---|---|---|
 | `AUTH_MISSING_TOKEN` | 401 | No `Authorization: Bearer` header |
 | `AUTH_INVALID_TOKEN` | 401 | Malformed, expired, bad signature, wrong issuer/audience |
+| `INCIDENT_WRITES_DISABLED` | 403 | `create`/`update` while `MCP_ENABLE_INCIDENT_WRITES` is not `true` |
 | `AUTH_INSUFFICIENT_SCOPE` | 403 | Valid token without the scope the tool needs |
 | `INVENTORY_WRITE_FORBIDDEN` | 403 | Any write attempt on `query_inventory` |
 | `VALIDATION_ERROR` | 400 | Bad/missing/extra arguments, or the Incidents Manager rejected the change (e.g. invalid lifecycle transition). Includes `field` when known |

@@ -30,6 +30,11 @@ class Settings:
     host: str
     port: int
 
+    # --- write guard ---
+    # manage_incident_ticket create/update change data in the Incidents Manager. They are OFF
+    # unless MCP_ENABLE_INCIDENT_WRITES is set to true; get_status and listing always work.
+    incident_writes_enabled: bool = False
+
     @property
     def resource_path(self) -> str:
         return urlparse(self.resource_url).path or "/"
@@ -54,6 +59,7 @@ def load_settings() -> Settings:
         enforce_scopes=os.getenv("MCP_ENFORCE_SCOPES", "true").lower() != "false",
         host=os.getenv("MCP_HOST", "0.0.0.0"),
         port=port,
+        incident_writes_enabled=os.getenv("MCP_ENABLE_INCIDENT_WRITES", "false").strip().lower() == "true",
     )
 
 

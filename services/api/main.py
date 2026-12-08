@@ -17,7 +17,8 @@ from tinydb import Query
 
 import repository
 import users_repository
-from app.core.deps import get_current_user
+from app.core.deps import get_current_user, get_optional_user
+from incident_audit import record_status_change
 from app.core.security import create_access_token, verify_password
 from celery_app import celery_app
 from database import engine, incidents_table
@@ -366,7 +367,11 @@ def get_incident(incident_id: int):
 
 
 @app.patch("/api/incidents/{incident_id}/status", response_model=Incident)
-def update_incident_status(incident_id: int, payload: IncidentStatusUpdate):
+def update_incident_status(
+    incident_id: int,
+    payload: IncidentStatusUpdate,
+    current_user: dict | None = Depends(get_optional_user),
+):
     doc = incidents_table.get(doc_id=incident_id)
     if doc is None:
         raise HTTPException(status_code=404, detail="Incident not found")
@@ -391,6 +396,8 @@ def update_incident_status(incident_id: int, payload: IncidentStatusUpdate):
         )
         raise HTTPException(status_code=400, detail=body.model_dump())
 
+    # The audit record is written before the change: a change never happens without one.
+    record_status_change(incident_id, current_status, payload.status.value, current_user)
     now = datetime.now(timezone.utc)
     incidents_table.update(
         {"status": payload.status.value, "updated_at": now.isoformat()},

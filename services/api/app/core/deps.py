@@ -1,5 +1,5 @@
 """FastAPI dependencies for authentication and route protection."""
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
 from jose import JWTError
 
@@ -7,6 +7,19 @@ from app.core.security import decode_access_token
 from users_repository import get_user
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
+
+
+def get_optional_user(request: Request) -> dict | None:
+    """The user behind a valid bearer token, or None. Never raises: for routes that are public
+    but want to record who called when a token happens to be present."""
+    scheme, _, token = (request.headers.get("Authorization") or "").partition(" ")
+    if scheme.lower() != "bearer" or not token:
+        return None
+    try:
+        user_id = decode_access_token(token).get("sub")
+        return get_user(int(user_id)) if user_id is not None else None
+    except (JWTError, ValueError, TypeError):
+        return None
 
 
 def get_current_user(token: str = Depends(oauth2_scheme)) -> dict:

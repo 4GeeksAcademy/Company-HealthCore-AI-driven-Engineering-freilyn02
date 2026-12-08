@@ -203,8 +203,7 @@ def apis():
     http_client.set_transport_override(None)
 
 
-@pytest.fixture(scope="session")
-def mcp_server(issuer, apis):
+def _serve(issuer, **overrides):
     port = free_port()
     settings = Settings(
         incident_api_base_url="http://incidents.test",
@@ -218,6 +217,7 @@ def mcp_server(issuer, apis):
         enforce_scopes=True,
         host="127.0.0.1",
         port=port,
+        **overrides,
     )
     app = build_app(settings)  # real: issuer discovery + real JWT validation
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
@@ -230,3 +230,15 @@ def mcp_server(issuer, apis):
     yield settings
     server.should_exit = True
     thread.join(timeout=5)
+
+
+@pytest.fixture(scope="session")
+def mcp_server(issuer, apis):
+    """Incident writes ENABLED: the tests of the create/update flow need them."""
+    yield from _serve(issuer, incident_writes_enabled=True)
+
+
+@pytest.fixture(scope="session")
+def mcp_server_default(issuer, apis):
+    """Server with the default configuration (incident writes disabled)."""
+    yield from _serve(issuer)

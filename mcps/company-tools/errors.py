@@ -25,6 +25,7 @@ class ErrorCode(str, Enum):
     AUTH_INSUFFICIENT_SCOPE = "AUTH_INSUFFICIENT_SCOPE"
     # --- business rules ---
     INVENTORY_WRITE_FORBIDDEN = "INVENTORY_WRITE_FORBIDDEN"
+    INCIDENT_WRITES_DISABLED = "INCIDENT_WRITES_DISABLED"
     VALIDATION_ERROR = "VALIDATION_ERROR"
     TICKET_NOT_FOUND = "TICKET_NOT_FOUND"
     # --- downstream services ---
@@ -46,6 +47,10 @@ DEFAULT_MESSAGES: dict[ErrorCode, str] = {
     ErrorCode.INVENTORY_WRITE_FORBIDDEN: (
         "Inventory tool is read-only. Write operations are not permitted on this MCP server."
     ),
+    ErrorCode.INCIDENT_WRITES_DISABLED: (
+        "Creating and updating incident tickets is disabled on this MCP server. "
+        "An operator must set MCP_ENABLE_INCIDENT_WRITES=true to enable it."
+    ),
     ErrorCode.VALIDATION_ERROR: "The tool input is not valid.",
     ErrorCode.TICKET_NOT_FOUND: "No incident ticket exists with that ticket_id.",
     ErrorCode.UPSTREAM_TIMEOUT: "The company service did not answer in time.",
@@ -58,6 +63,7 @@ HTTP_EQUIVALENT: dict[ErrorCode, int] = {
     ErrorCode.AUTH_INVALID_TOKEN: 401,
     ErrorCode.AUTH_INSUFFICIENT_SCOPE: 403,
     ErrorCode.INVENTORY_WRITE_FORBIDDEN: 403,
+    ErrorCode.INCIDENT_WRITES_DISABLED: 403,
     ErrorCode.VALIDATION_ERROR: 400,
     ErrorCode.TICKET_NOT_FOUND: 404,
     ErrorCode.UPSTREAM_TIMEOUT: 504,
