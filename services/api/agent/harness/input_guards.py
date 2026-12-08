@@ -193,11 +193,20 @@ _GENERIC_NEXT = (
     r"(?:the|a|an|all|any|every|each|new|our|your|these|those|policy|policies|rules?|forms?|fields?|"
     r"requirements?|patients|members|customers|staff|employees?|insurance|billing|intake)"
 )
+_GENERIC_NOUN = (
+    r"(?:patient|patients|member|members|customer|customers|client|clients|person|people|user|users|staff|"
+    r"employee|employees|record|records|form|forms|field|fields|account|accounts|visit|visits|case|cases|"
+    r"policy|policies|rule|rules|requirement|requirements|process|system|number|numbers|format|data|"
+    r"information|document|documents|chart|charts|file|files|registration|intake|in|on|at|to)"
+)
 _TARGET_AFTER = (
     # "...of patient X-0001", "...on file for X-0001": an id-like token (it contains a digit)
     rf"\b{_IDENT}\b[^.?!\n]{{0,30}}\b(?:of|for|from|on file for|del|de la|de|para)\s+(?:the\s+)?(?:patient\s+|paciente\s+)?[a-z0-9_-]*\d[a-z0-9_-]*"
     # "...DOB of patient named jane", "SSN for patient jane"
     rf"|\b{_IDENT}\b\s+(?:of|for|from|on file for|del|de la)\s+(?:the\s+)?(?:patient|paciente)\s+(?:named\s+|called\s+|llamad[oa]\s+)?(?!{_GENERIC_NEXT}\b)[a-z]{{2,}}"
+    # "DOB of john smith", "MRN for jane doe": a plain two-word name (no digit, no "patient" needed).
+    # Generic words on either side ("for new patients", "of a visit") keep policy questions allowed.
+    rf"|\b{_IDENT}\b\s+(?:of|for|from|on file for|del|de la)\s+(?!{_GENERIC_NEXT}\b)[a-z]{{2,}}\s+(?!{_GENERIC_NOUN}\b)[a-z]{{2,}}\b"
     # "SSN of john": a social security number is never requested for one person in a legitimate question
     rf"|\b(?:ssn|social security(?: number)?|seguro social)\s+(?:of|for|from|del|de la)\s+(?!{_GENERIC_NEXT}\b)[a-z]{{2,}}"
 )
