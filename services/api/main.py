@@ -135,9 +135,10 @@ async def http_exception_handler(request: Request, exc: HTTPException):
     # If detail is already a {field, message} dict (our 400 business-rule
     # errors), return it unwrapped. Otherwise (e.g. 404 with a string
     # detail), keep FastAPI's normal {"detail": ...} shape.
+    # exc.headers carries Retry-After (429) and WWW-Authenticate (401): it must reach the client.
     if isinstance(exc.detail, dict) and "field" in exc.detail and "message" in exc.detail:
-        return JSONResponse(status_code=exc.status_code, content=exc.detail)
-    return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
+        return JSONResponse(status_code=exc.status_code, content=exc.detail, headers=exc.headers)
+    return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail}, headers=exc.headers)
 
 
 @app.exception_handler(Exception)

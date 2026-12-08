@@ -8,6 +8,8 @@ The token is the same JWT as the rest of the backoffice API and the SSE stream. 
 send an Authorization header on a WebSocket, hence the first-frame handshake. Anything other than
 a valid auth frame within AUTH_TIMEOUT_SECONDS closes the socket with 4401 BEFORE any chat event.
 Other close codes: 4403 (not the session owner), 4404 (unknown session).
+Rate limit: user messages and interrupts share one per-user window (RATE_LIMIT_CHAT_PER_WINDOW). Over it,
+the connection stays open and gets {"event":"error","data":{"code":"rate_limited","retry_after":<seconds>}}.
 
 Client frames after auth:
     {"event":"user_message","data":{"text":"..."}}
@@ -28,6 +30,7 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel
 
+from app.core import rate_limit
 from app.core.deps import get_current_user
 
 from .auth import authenticate_token
@@ -155,12 +158,19 @@ async def chat_socket(ws: WebSocket, session_id: str, service: ChatService = Dep
                 continue
             event, data = parsed
             try:
+                if event in (USER_MESSAGE, INTERRUPT_REQUESTED):
+                    rate_limit.check("chat", user["id"])  # interrupts count: they can start a new turn
                 if event == USER_MESSAGE:
                     await service.send_user_message(session_id, data.get("text"))
                 elif event == INTERRUPT_REQUESTED:
                     await service.interrupt(session_id, data.get("new_input"))
                 else:
                     raise ChatError("unknown_event", "Unknown event.")
+            except rate_limit.RateLimitExceeded as exc:
+                await send(
+                    "error",
+                    {"code": "rate_limited", "message": "Too many messages. Please wait.", "retry_after": exc.retry_after},
+                )
             except ChatError as exc:
                 await send("error", {"code": exc.code, "message": exc.message})
     except (WebSocketDisconnect, RuntimeError):

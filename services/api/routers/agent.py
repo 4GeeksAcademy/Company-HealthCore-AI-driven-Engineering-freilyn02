@@ -4,6 +4,7 @@ from pydantic import BaseModel, Field
 from agent.graph import run_agent
 from agent.harness import observability
 from app.core.deps import get_current_user
+from app.core.rate_limit import rate_limit
 
 # Every route here spends LLM / MCP-tool budget or exposes operational data, so the whole
 # router requires a valid JWT (OWASP A01 - fixed in the security audit).
@@ -28,7 +29,7 @@ class AgentQuery(BaseModel):
     )
 
 
-@router.post("/query")
+@router.post("/query", dependencies=[Depends(rate_limit("agent"))])
 def agent_query(body: AgentQuery):
     run_id, state = run_agent(body.question, session_id=body.session_id)
     error = state.get("error")
