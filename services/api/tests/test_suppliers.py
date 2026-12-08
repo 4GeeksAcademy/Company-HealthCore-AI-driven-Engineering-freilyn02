@@ -18,6 +18,7 @@ def _auth_headers() -> dict[str, str]:
 
 client = TestClient(app, headers=_auth_headers())
 anonymous_client = TestClient(app)
+CONFIRM = {"X-Confirm-Action": "delete"}
 
 
 def _create_payload(**overrides):
@@ -82,7 +83,7 @@ def test_patch_rate_not_found_returns_404():
 
 
 def test_delete_not_found_returns_404():
-    assert client.delete("/suppliers/999999").status_code == 404
+    assert client.delete("/suppliers/999999", headers=CONFIRM).status_code == 404
 
 
 def test_patch_rate_updates_updated_at():
@@ -104,7 +105,7 @@ def test_patch_status_invalid_value_rejected():
 
 def test_delete_supplier_removes_it():
     created = client.post("/suppliers", json=_create_payload()).json()
-    assert client.delete(f"/suppliers/{created['id']}").status_code == 204
+    assert client.delete(f"/suppliers/{created['id']}", headers=CONFIRM).status_code == 204
     assert client.get(f"/suppliers/{created['id']}").status_code == 404
 
 

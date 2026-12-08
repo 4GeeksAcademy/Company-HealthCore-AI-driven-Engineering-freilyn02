@@ -34,3 +34,12 @@ export function patchStatus(id: number, status: SupplierStatus): Promise<Supplie
     body: JSON.stringify({ status }),
   });
 }
+
+// Irreversible. The API rejects a DELETE without this header (428); call it only after the user
+// has accepted a confirmation dialog (see ConfirmDialog in SupplierTable).
+export function deleteSupplier(id: number): Promise<void> {
+  return apiFetch<void>(`/suppliers/${id}`, {
+    method: "DELETE",
+    headers: { "X-Confirm-Action": "delete" },
+  });
+}

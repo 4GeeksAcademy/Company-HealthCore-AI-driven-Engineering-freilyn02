@@ -17,6 +17,7 @@ from tinydb import Query
 
 import repository
 import users_repository
+from app.core.confirmation import require_delete_confirmation
 from app.core.deps import get_current_user, get_optional_user
 from incident_audit import record_status_change
 from app.core.security import create_access_token, verify_password
@@ -82,7 +83,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:3000"],
     allow_methods=["*"],
-    allow_headers=["*"],
+    allow_headers=["*"],  # includes X-Confirm-Action (see tests/test_delete_confirmation.py)
 )
 
 app.include_router(inventory_router)
@@ -213,7 +214,7 @@ def update_user_route(
     return updated
 
 
-@app.delete("/users/{user_id}", status_code=204)
+@app.delete("/users/{user_id}", status_code=204, dependencies=[Depends(require_delete_confirmation)])
 def delete_user_route(user_id: int, current_user: dict = Depends(get_current_user)):
     is_self = current_user["id"] == user_id
     is_admin = current_user["role"] == "admin"
@@ -285,7 +286,7 @@ def patch_status(
     return updated
 
 
-@app.delete("/suppliers/{supplier_id}", status_code=204)
+@app.delete("/suppliers/{supplier_id}", status_code=204, dependencies=[Depends(require_delete_confirmation)])
 def delete_supplier(supplier_id: int, current_user: dict = Depends(get_current_user)):
     deleted = repository.delete_supplier(supplier_id)
     if not deleted:

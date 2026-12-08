@@ -47,6 +47,10 @@ export default function SupplierList() {
     setSuppliers((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
   }
 
+  function handleDeleted(id: number) {
+    setSuppliers((prev) => prev.filter((s) => s.id !== id));
+  }
+
   return (
     <div>
       <h2 className="mb-6 font-[family-name:var(--font-space-grotesk)] text-2xl tracking-[-0.03em]">HealthCore Supplier Directory</h2>
@@ -69,7 +73,7 @@ export default function SupplierList() {
       )}
 
       {!loadingList && !listError && (
-        <SupplierTable suppliers={suppliers} onUpdated={handleUpdated} />
+        <SupplierTable suppliers={suppliers} onUpdated={handleUpdated} onDeleted={handleDeleted} />
       )}
     </div>
   );

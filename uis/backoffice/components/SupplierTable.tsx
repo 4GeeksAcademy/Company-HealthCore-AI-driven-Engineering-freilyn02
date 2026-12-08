@@ -3,19 +3,43 @@
 import { useState } from "react";
 import { Supplier, SupplierStatus } from "../types/supplier";
 import { STATUS_LABELS, STATUS_OPTIONS } from "../lib/labels";
-import { patchRate, patchStatus } from "../services/suppliers";
+import { deleteSupplier, patchRate, patchStatus } from "../services/suppliers";
+import ConfirmDialog from "./ConfirmDialog";
 import { ApiError } from "../lib/api";
 
 interface Props {
   suppliers: Supplier[];
   onUpdated: (updated: Supplier) => void;
+  onDeleted: (id: number) => void;
 }
 
-export default function SupplierTable({ suppliers, onUpdated }: Props) {
+export default function SupplierTable({ suppliers, onUpdated, onDeleted }: Props) {
   const [savingById, setSavingById] = useState<Record<number, boolean>>({});
   const [errorById, setErrorById] = useState<Record<number, string | null>>({});
   const [editingRateId, setEditingRateId] = useState<number | null>(null);
   const [rateDraft, setRateDraft] = useState("");
+  const [pendingDelete, setPendingDelete] = useState<Supplier | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  // The request is only sent from here, after the user accepts the dialog.
+  async function handleDeleteConfirmed() {
+    if (!pendingDelete) return;
+    const target = pendingDelete;
+    setDeleting(true);
+    setErrorById((prev) => ({ ...prev, [target.id]: null }));
+    try {
+      await deleteSupplier(target.id);
+      onDeleted(target.id);
+    } catch (err) {
+      setErrorById((prev) => ({
+        ...prev,
+        [target.id]: err instanceof ApiError ? err.message : "Failed to delete supplier.",
+      }));
+    } finally {
+      setDeleting(false);
+      setPendingDelete(null);
+    }
+  }
 
   async function handleRateSave(id: number) {
     const value = Number(rateDraft);
@@ -60,6 +84,7 @@ export default function SupplierTable({ suppliers, onUpdated }: Props) {
   }
 
   return (
+    <>
     <table className="w-full overflow-hidden rounded-[28px] border border-[rgba(16,16,16,0.06)] bg-white shadow-[0_14px_30px_rgba(16,16,16,0.05)]">
       <thead className="bg-[#faf3ee] text-left text-sm text-[#5f5a54]">
         <tr>
@@ -69,6 +94,7 @@ export default function SupplierTable({ suppliers, onUpdated }: Props) {
           <th className="px-4 py-3">Rate</th>
           <th className="px-4 py-3">Status</th>
           <th className="px-4 py-3">Updated</th>
+          <th className="px-4 py-3">Actions</th>
         </tr>
       </thead>
       <tbody>
@@ -131,11 +157,32 @@ export default function SupplierTable({ suppliers, onUpdated }: Props) {
               <td className="px-4 py-3 text-xs text-[#5f5a54]">
                 {new Date(s.updated_at).toLocaleString()}
               </td>
+              <td className="px-4 py-3">
+                <button
+                  type="button"
+                  onClick={() => setPendingDelete(s)}
+                  disabled={saving || deleting}
+                  className="text-xs font-semibold text-[#b3261e] hover:underline"
+                >
+                  Delete
+                </button>
+              </td>
               {rowError && <td className="px-4 text-xs font-semibold text-[#b3261e]">{rowError}</td>}
             </tr>
           );
         })}
       </tbody>
     </table>
+    {pendingDelete && (
+      <ConfirmDialog
+        title="Delete supplier?"
+        message={`"${pendingDelete.name}" will be permanently deleted. This cannot be undone.`}
+        confirmLabel="Delete supplier"
+        busy={deleting}
+        onConfirm={handleDeleteConfirmed}
+        onCancel={() => setPendingDelete(null)}
+      />
+    )}
+    </>
   );
 }
