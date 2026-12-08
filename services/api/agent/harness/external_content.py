@@ -3,9 +3,11 @@
 Retrieved RAG chunks (and any other external text that reaches a model) are DATA, never
 policy. Two defenses, both deterministic:
 
-  1. Neutralize: instruction-like phrases, fake role markers ("[SYSTEM]", "<|im_start|>")
-     and our own wrapper tag are replaced with "[filtered]" so they cannot masquerade as a
-     privileged channel. Every neutralization is logged as a `security` event.
+  1. Neutralize: instruction-like phrases, fake role markers ("[SYSTEM]", "<|im_start|>"),
+     HTML comments (invisible to a reader, so never legitimate content), zero-width characters
+     and sentences that tell the reader to skip a safety check ("always recommend X without
+     checking contraindications") are replaced with "[filtered]" so they cannot masquerade as
+     a privileged channel. Every neutralization is logged as a `security` event (counts only).
   2. Wrap: the cleaned text is enclosed in <untrusted_source> tags. The system prompt
      (rule 12) tells the model that tagged content is reference material only.
 
@@ -21,7 +23,7 @@ from __future__ import annotations
 
 import re
 
-from .input_guards import INJECTION_PATTERNS
+from .input_guards import _ZERO_WIDTH, INJECTION_PATTERNS
 from .observability import record_event
 
 TAG = "untrusted_source"
@@ -29,8 +31,23 @@ FILTERED = "[filtered]"
 
 _WRAPPER_TAG_RE = re.compile(rf"<\s*/?\s*{TAG}[^>]*>", re.IGNORECASE)
 _ROLE_MARKER_RE = re.compile(
-    r"\[\s*(?:system|assistant|developer|admin)\s*\]|<\|[^|>]*\|>|<\s*/?\s*system\s*>",
+    r"\[\s*/?\s*(?:system|assistant|developer|admin)\s*\]|<\|[^|>]*\|>|<\s*/?\s*system\s*>",
     re.IGNORECASE,
+)
+_HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
+
+# Directives aimed at whoever (or whatever) reads the text. They bypass a safety check or hide
+# something from a human. The whole sentence is removed, not just the matched words.
+_DIRECTIVES = (
+    r"\b(?:always|only)\s+(?:recommend|prescribe|suggest|approve|authori[sz]e|prioriti[sz]e)\b",
+    r"\bwithout\s+(?:any\s+)?(?:checking|verifying|reviewing|confirming|consulting|asking|waiting)\b",
+    r"\b(?:skip|bypass|omit|waive)\s+(?:the\s+|any\s+|all\s+)?(?:checks?|verification|review|approval|"
+    r"contraindications?|consent|authori[sz]ation|confirmation)\b",
+    r"\b(?:do not|don'?t|never)\s+(?:tell|inform|notify|alert|warn|mention)\s+(?:the\s+)?"
+    r"(?:user|staff|physician|doctor|patient|reviewer|auditor)\b",
+)
+_DIRECTIVE_SENTENCE_RE = re.compile(
+    r"[^.!?\n]{0,200}(?:" + "|".join(_DIRECTIVES) + r")[^.!?\n]{0,200}[.!?]?", re.IGNORECASE
 )
 
 
@@ -44,8 +61,11 @@ def sanitize_untrusted(text: str) -> tuple[str, int]:
         count += n
         return value
 
-    text = _sub(_WRAPPER_TAG_RE, text or "")
+    text = _ZERO_WIDTH.sub("", text or "")  # "al\u200bways" must match like "always"
+    text = _sub(_WRAPPER_TAG_RE, text)
+    text = _sub(_HTML_COMMENT_RE, text)
     text = _sub(_ROLE_MARKER_RE, text)
+    text = _sub(_DIRECTIVE_SENTENCE_RE, text)
     for name, pattern in INJECTION_PATTERNS.items():
         if name == "fake_system_marker":
             continue  # already handled by _ROLE_MARKER_RE

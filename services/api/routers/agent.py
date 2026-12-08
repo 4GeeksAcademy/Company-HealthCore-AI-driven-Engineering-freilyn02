@@ -14,8 +14,11 @@ router = APIRouter(
 )
 
 
+MAX_QUESTION_CHARS = 500  # same limit as POST /knowledge/query and the chat WebSocket
+
+
 class AgentQuery(BaseModel):
-    question: str
+    question: str = Field(max_length=MAX_QUESTION_CHARS)
     # MEM-092: send the SAME session_id on every message of a conversation to enable memory
     # (propose -> confirm -> remember). Without it the agent behaves exactly as before.
     session_id: str | None = Field(

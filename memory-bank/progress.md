@@ -24,3 +24,4 @@
 ## NIST security practices (`feature/nist-security-practices`)
 - A. Test baseline: supplier tests authenticate, `pandas` declared, NLTK `punkt_tab` fetched in the devcontainer. Suite: 533 passed, 1 skipped (live eval).
 - B. No PHI in logs: guardrail events, agent traces, the memory audit log and the MCP `input_summary` are metadata only (ids, route, nodes, guardrail, outcome, lengths). Tests send a synthetic marker through every path (`tests/security/test_no_phi_in_logs.py`).
+- C. Prompt injection: `tests/security/test_prompt_injection.py` covers both briefing cases with synthetic identifiers. Added: refusal of requests for a patient's SSN/DOB/MRN, the input guard on `/knowledge/query`, a 500-character limit on `/agent/query`, neutralization of directives, HTML comments and zero-width text in retrieved documents, and the same sanitizer on approved memories. `data/pipelines` (RAG, RFP) remains not verified.
