@@ -13,3 +13,10 @@
 ## Milestone 8 part 2 (SEC-114): agent harness and guardrails
 - Added input/output guardrails, untrusted-content isolation, observability and deterministic tests to the existing LangGraph agent.
 - PR: feature/agent-guardrails into feature/mcp-oauth-tools.
+
+## Milestone 10 part 2: WebSocket chat streaming (`feature/websocket-chat`, based on `feature/sse-notifications`)
+- The existing LangGraph knowledge agent is exposed as agent_id `compliance_assistant` through `POST /chat/sessions` and `WS /ws/chat/{session_id}` (`services/api/chat/`). Graph, tools and memory logic are unchanged.
+- Auth: same JWT, sent as the first frame `{"event":"auth","data":{"token":...}}`; close 4401 (auth), 4403 (not the owner), 4404 (unknown session). Sessions are in memory (lost on restart), as is the `chat.<session_id>` pub/sub.
+- Streaming: `agent/memory/llm.py` streams only the `generate_turn` call when a token sink is installed; `chat/reply_stream.py` extracts the `reply` text and releases it through a hold-back buffer in front of `guard_output`. Interrupt closes the provider response via a `threading.Event`; the partial message is kept as `interrupted`.
+- UI: `KnowledgeAssistant.tsx` now uses the WebSocket (page moved under `(authenticated)`), with backoff reconnect on the same session_id and `session_snapshot` rehydration.
+- Known gaps: `/agent/query` and `/knowledge/query` still have no auth; an interrupt that arrives while the model is silent takes effect at the next streamed line; an interrupt arriving after generation finished lets that turn complete.
