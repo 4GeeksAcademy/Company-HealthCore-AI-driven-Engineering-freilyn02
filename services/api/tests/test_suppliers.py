@@ -1,9 +1,23 @@
 from fastapi.testclient import TestClient
 
+from app.core.security import create_access_token
 from database import suppliers_table
 from main import app
+from models import UserCreate
+from users_repository import create_user, find_user_by_email
 
-client = TestClient(app)
+TEST_USER_EMAIL = "supplier-tests@synthetic.invalid"
+
+
+def _auth_headers() -> dict[str, str]:
+    user = find_user_by_email(TEST_USER_EMAIL) or create_user(
+        UserCreate(email=TEST_USER_EMAIL, password="synthetic-test-password")
+    )
+    return {"Authorization": f"Bearer {create_access_token({'sub': str(user['id'])})}"}
+
+
+client = TestClient(app, headers=_auth_headers())
+anonymous_client = TestClient(app)
 
 
 def _create_payload(**overrides):
@@ -21,6 +35,12 @@ def setup_function():
     suppliers_table.truncate()
 
 
+def test_supplier_routes_reject_anonymous_requests():
+    assert anonymous_client.post("/suppliers", json=_create_payload()).status_code == 401
+    assert anonymous_client.get("/suppliers").status_code == 401
+    assert anonymous_client.delete("/suppliers/1").status_code == 401
+
+
 def test_create_supplier_valid():
     response = client.post("/suppliers", json=_create_payload())
     assert response.status_code == 201
@@ -33,12 +53,12 @@ def test_create_supplier_valid():
 
 def test_create_supplier_invalid_status_rejected():
     response = client.post("/suppliers", json=_create_payload(status="unknown"))
-    assert response.status_code == 422
+    assert response.status_code == 400
 
 
 def test_create_supplier_invalid_rate_rejected():
-    assert client.post("/suppliers", json=_create_payload(rate=-5)).status_code == 422
-    assert client.post("/suppliers", json=_create_payload(rate=0)).status_code == 422
+    assert client.post("/suppliers", json=_create_payload(rate=-5)).status_code == 400
+    assert client.post("/suppliers", json=_create_payload(rate=0)).status_code == 400
 
 
 def test_list_suppliers_filters_by_country_and_category():
@@ -79,7 +99,7 @@ def test_patch_rate_updates_updated_at():
 def test_patch_status_invalid_value_rejected():
     created = client.post("/suppliers", json=_create_payload()).json()
     response = client.patch(f"/suppliers/{created['id']}/status", json={"status": "archived"})
-    assert response.status_code == 422
+    assert response.status_code == 400
 
 
 def test_delete_supplier_removes_it():

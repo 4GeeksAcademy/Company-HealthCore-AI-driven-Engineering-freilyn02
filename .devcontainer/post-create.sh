@@ -9,4 +9,7 @@ python -m pip install --upgrade pip uv
 
 uv sync
 
+# Tokenizer data used by the readability evaluator (not shipped with the nltk package).
+(cd services/api && uv run python -m nltk.downloader punkt_tab)
+
 echo "Devcontainer setup complete."

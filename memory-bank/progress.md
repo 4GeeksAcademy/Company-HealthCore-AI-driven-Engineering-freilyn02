@@ -20,3 +20,6 @@
 - Streaming: `agent/memory/llm.py` streams only the `generate_turn` call when a token sink is installed; `chat/reply_stream.py` extracts the `reply` text and releases it through a hold-back buffer in front of `guard_output`. Interrupt closes the provider response via a `threading.Event`; the partial message is kept as `interrupted`.
 - UI: `KnowledgeAssistant.tsx` now uses the WebSocket (page moved under `(authenticated)`), with backoff reconnect on the same session_id and `session_snapshot` rehydration.
 - Known gaps: `/agent/query` and `/knowledge/query` still have no auth; an interrupt that arrives while the model is silent takes effect at the next streamed line; an interrupt arriving after generation finished lets that turn complete.
+
+## NIST security practices (`feature/nist-security-practices`)
+- A. Test baseline: supplier tests authenticate, `pandas` declared, NLTK `punkt_tab` fetched in the devcontainer. Suite: 533 passed, 1 skipped (live eval).
