@@ -35,6 +35,19 @@ class AuditRecord:
     def to_json(self) -> str:
         return json.dumps(asdict(self))
 
+    @classmethod
+    def from_json(cls, raw: str) -> "AuditRecord":
+        """Read a stored record. Records written before the log became metadata-only still hold
+        `proposed_fact` and `user_message` text in Redis: they are reduced to lengths here so
+        reading the log never returns that text (purging it from Redis is a separate step)."""
+        data = json.loads(raw)
+        legacy_fact, legacy_message = data.pop("proposed_fact", None), data.pop("user_message", None)
+        if legacy_fact is not None:
+            data.setdefault("proposed_fact_length", len(legacy_fact))
+        if legacy_message is not None:
+            data.setdefault("user_message_length", len(legacy_message))
+        return cls(**{k: v for k, v in data.items() if k in cls.__dataclass_fields__})
+
 
 class AuditLog(Protocol):
     def append(self, record: AuditRecord) -> None: ...
@@ -66,4 +79,4 @@ class RedisAuditLog:
 
     def list(self, limit: int | None = None) -> list[AuditRecord]:
         start = 0 if limit is None else -limit
-        return [AuditRecord(**json.loads(raw)) for raw in self._r.lrange(self._KEY, start, -1)]
+        return [AuditRecord.from_json(raw) for raw in self._r.lrange(self._KEY, start, -1)]

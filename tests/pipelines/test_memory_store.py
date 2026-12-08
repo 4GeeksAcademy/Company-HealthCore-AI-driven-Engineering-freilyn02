@@ -1,6 +1,7 @@
 """MEM-092: deterministic tests for the memory core (store, pending proposal, audit,
 consolidation, policy). No Redis and no model are needed."""
 
+import json
 from datetime import timedelta
 
 import pytest
@@ -176,3 +177,15 @@ def test_policy_accepts_a_company_fact():
 )
 def test_policy_rejects_forbidden_or_poisoned_facts(fact):
     assert validate_fact(fact).allowed is False
+
+
+def test_a_legacy_audit_record_is_read_as_lengths_never_as_text():
+    from agent.memory.audit import AuditRecord
+
+    legacy = json.dumps({
+        "timestamp": "2026-01-01T00:00:00+00:00", "proposal_id": "mem-1", "session_id": "s", "decision": "reject",
+        "written": False, "reason": None, "proposed_fact": "SYNTHETIC fact text", "user_message": "SYNTHETIC message",
+    })
+    record = AuditRecord.from_json(legacy)
+    assert (record.proposed_fact_length, record.user_message_length) == (len("SYNTHETIC fact text"), len("SYNTHETIC message"))
+    assert "SYNTHETIC" not in json.dumps(record.__dict__)
